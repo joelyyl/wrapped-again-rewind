@@ -10,6 +10,7 @@ import {
   type AwardType,
   type WrappedData,
 } from "@/lib/wrapped-logic";
+import { sfx } from "./sfx";
 
 export type StageProps = { name: string; code: string; w: WrappedData; next: () => void };
 
@@ -29,15 +30,18 @@ function useCountUp(target: number, duration: number, power: number, start: bool
   useEffect(() => {
     if (!start) return;
     let raf = 0;
+    let lastTick = 0;
     const t0 = performance.now();
+    sfx.duck("count", true);
     const tick = (t: number) => {
       const p = Math.min(1, (t - t0) / duration);
       setV(Math.round(target * Math.pow(p, power)));
+      if (t - lastTick > 70 && p < 1) { lastTick = t; sfx.tick(p); }
       if (p < 1) raf = requestAnimationFrame(tick);
-      else setDone(true);
+      else { setDone(true); sfx.tada(); sfx.duck("count", false); }
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); sfx.duck("count", false); };
   }, [target, duration, power, start]);
   return { v, done };
 }
@@ -90,6 +94,13 @@ export function MessagesQuiz({ code, w, next }: StageProps) {
     );
   const right = picked === w.messages2026;
   return (
+    <MessagesReveal v={v} done={done} picked={picked} right={right} next={next} />
+  );
+}
+
+function MessagesReveal({ v, done, picked, right, next }: { v: number; done: boolean; picked: number; right: boolean; next: () => void }) {
+  useEffect(() => { if (done) setTimeout(() => (right ? sfx.right() : sfx.wrong()), 400); }, [done, right]);
+  return (
     <>
       <Sub delay={0}>Let's see if you were right...</Sub>
       <p className="mt-6 text-6xl font-black tabular-nums sm:text-7xl">{v.toLocaleString()}</p>
@@ -128,7 +139,7 @@ export function HoursQuiz({ code, w, next }: StageProps) {
         {opts.map((o, i) => {
           const state = picked === null ? "" : o === w.hours2026 ? "border-success bg-success text-primary-foreground" : "border-destructive bg-destructive";
           return (
-            <button key={i} disabled={picked !== null} onClick={() => setPicked(o)} className={`btn-outline-pill animate-rise justify-start text-lg disabled:opacity-100 ${state}`} style={{ animationDelay: `${300 + i * 100}ms` }}>
+            <button key={i} disabled={picked !== null} onClick={() => { setPicked(o); setTimeout(() => (o === w.hours2026 ? sfx.right() : sfx.wrong()), 80); }} className={`btn-outline-pill animate-rise justify-start text-lg disabled:opacity-100 ${state}`} style={{ animationDelay: `${300 + i * 100}ms` }}>
               <span className="font-black">{LETTERS[i]}</span> {o.toLocaleString()} hours
             </button>
           );
@@ -150,8 +161,10 @@ const FLAME_COLOR = {
 export function Streak({ w, next }: StageProps) {
   const [go, setGo] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setGo(true), 1200);
-    return () => clearTimeout(t);
+    sfx.duck("drum", true);
+    sfx.drumroll(1.2);
+    const t = setTimeout(() => { setGo(true); sfx.duck("drum", false); }, 1200);
+    return () => { clearTimeout(t); sfx.duck("drum", false); };
   }, []);
   const { v, done } = useCountUp(w.streak, Math.min(10000, 2500 + w.streak * 300), 1.6, go);
   const lvl = flameLevel(v);
@@ -178,7 +191,7 @@ export function Personality({ w, next }: StageProps) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (shown >= 3) return;
-    const t = setTimeout(() => setShown((s) => s + 1), shown === 0 ? 1500 : 5000);
+    const t = setTimeout(() => { setShown((s) => s + 1); sfx.right(); }, shown === 0 ? 1500 : 5000);
     return () => clearTimeout(t);
   }, [shown]);
   const lines = [
@@ -209,8 +222,10 @@ function SpinAward({ award, onDone }: { award: { type: AwardType; text: string }
     const step = () => {
       n++;
       setI(n % keys.length);
+      sfx.tick(n / total);
       if (n >= total) {
         setStopped(true);
+        sfx.tada();
         onDone();
         return;
       }
@@ -305,11 +320,12 @@ export function Song({ w, next }: StageProps) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     const a = audio.current;
+    sfx.duck("song", true);
     a?.play().then(() => setPlaying(true)).catch(() => {});
     const t0 = Date.now();
     const iv = setInterval(() => setProgress(Math.min(1, (Date.now() - t0) / 10000)), 100);
     const t = setTimeout(next, 10000);
-    return () => { clearInterval(iv); clearTimeout(t); a?.pause(); };
+    return () => { clearInterval(iv); clearTimeout(t); a?.pause(); sfx.duck("song", false); };
   }, [next]);
   return (
     <>

@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Volume2, VolumeX, X } from "lucide-react";
+import { sfx } from "@/components/wrapped/sfx";
 import { Art } from "@/components/wrapped/Art";
 import * as S from "@/components/wrapped/Stages";
 import { getWrapped } from "@/lib/wrapped.functions";
@@ -39,6 +40,10 @@ function Player() {
     [navigate, code, idx],
   );
 
+  const [muted, setMuted] = useState(false);
+  useEffect(() => { if (idx > 0) sfx.whoosh(); }, [idx]);
+  useEffect(() => () => sfx.stopMusic(), []);
+
   if (!data)
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-6 text-center">
@@ -51,7 +56,17 @@ function Player() {
   const Stage = STAGES[idx];
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background">
+    <main
+      className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background"
+      onClickCapture={(e) => {
+        if ((e.target as HTMLElement).closest("button, a")) sfx.click();
+        sfx.startMusic();
+      }}
+      onPointerOver={(e) => {
+        const el = (e.target as HTMLElement).closest("button, a");
+        if (el && !el.contains(e.relatedTarget as Node | null)) sfx.hover();
+      }}
+    >
       <div className="relative flex min-h-dvh w-full max-w-md flex-col overflow-hidden">
         <Art variant={idx} />
         <div className="relative z-10 flex gap-1 px-3 pt-3">
@@ -61,7 +76,12 @@ function Player() {
         </div>
         <div className="relative z-10 flex justify-between px-4 pt-3 text-xs font-extrabold uppercase tracking-[0.2em]">
           <span>joell.lol</span>
-          <Link to="/" aria-label="Close"><X className="size-5" /></Link>
+          <div className="flex items-center gap-3">
+            <button aria-label={muted ? "Unmute" : "Mute"} onClick={() => { sfx.setMuted(!muted); setMuted(!muted); }}>
+              {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+            </button>
+            <Link to="/" aria-label="Close"><X className="size-5" /></Link>
+          </div>
         </div>
         <section key={idx} className="animate-slide-in relative z-10 flex flex-1 flex-col items-center justify-center px-7 py-16 text-center">
           {Stage ? <Stage {...props} /> : <S.Closing {...props} onClose={() => navigate({ to: "/" })} />}
