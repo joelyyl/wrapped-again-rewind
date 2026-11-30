@@ -20,13 +20,48 @@ function ac() {
     musicGain.gain.value = 0;
     musicGain.connect(master);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
   return ctx;
+}
+
+// Browsers (especially iPhone) only allow sound after a real tap, and iPhones
+// mute Web Audio on silent mode unless an <audio> element has played. Unlock both
+// on the very first gesture anywhere on the page.
+let unlocked = false;
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+function unlock() {
+  const c = ac();
+  if (!c) return;
+  try {
+    const b = c.createBuffer(1, 1, 22050);
+    const s = c.createBufferSource();
+    s.buffer = b;
+    s.connect(c.destination);
+    s.start(0);
+  } catch { /* ignore */ }
+  if (!unlocked) {
+    unlocked = true;
+    try { const a = new Audio(SILENT); a.setAttribute("playsinline", ""); void a.play().catch(() => {}); } catch { /* ignore */ }
+  }
+  if (c.state === "running") {
+    ["pointerdown", "touchstart", "touchend", "keydown", "click"].forEach((e) => window.removeEventListener(e, unlock, true));
+  }
+}
+if (typeof window !== "undefined") {
+  ["pointerdown", "touchstart", "touchend", "keydown", "click"].forEach((e) => window.addEventListener(e, unlock, true));
+}
+
+function whenRunning(fn: () => void) {
+  const c = ac();
+  if (!c) return;
+  if (c.state === "running") fn();
+  else c.resume().then(fn).catch(() => {});
 }
 
 function tone(freq: number, dur: number, opts: { type?: OscillatorType; vol?: number; at?: number; slideTo?: number; dest?: AudioNode } = {}) {
   const c = ac();
   if (!c || !master || muted) return;
+  if (c.state !== "running") return void (unlocked && whenRunning(() => tone(freq, dur, opts)));
   const t = c.currentTime + (opts.at ?? 0);
   const o = c.createOscillator();
   const g = c.createGain();
@@ -44,6 +79,7 @@ function tone(freq: number, dur: number, opts: { type?: OscillatorType; vol?: nu
 function noise(dur: number, vol: number, filterFreq: number, at = 0, sweepTo?: number) {
   const c = ac();
   if (!c || !master || muted) return;
+  if (c.state !== "running") return void (unlocked && whenRunning(() => noise(dur, vol, filterFreq, at, sweepTo)));
   const t = c.currentTime + at;
   const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
   const d = buf.getChannelData(0);
